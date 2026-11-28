@@ -59,6 +59,18 @@ class MockHandler(BaseHTTPRequestHandler):
                             "parameter_size": "7.6B",
                             "quantization_level": "Q4_K_M",
                         },
+                    },
+                    {
+                        "name": "qwen2.5vl:7b",
+                        "model": "qwen2.5vl:7b",
+                        "modified_at": "2026-11-28T10:00:00Z",
+                        "size": 5800000000,
+                        "digest": "sha256:mock-vl",
+                        "details": {
+                            "family": "qwen2",
+                            "parameter_size": "7.6B",
+                            "quantization_level": "Q4_K_M",
+                        },
                     }
                 ]
             }
@@ -77,6 +89,22 @@ class MockHandler(BaseHTTPRequestHandler):
             req = json.loads(raw.decode("utf-8") or "{}")
         except json.JSONDecodeError:
             req = {}
+        if path == "/api/show":
+            name = req.get("name") or req.get("model") or ""
+            vision = any(k in name.lower() for k in ("vl", "llava", "vision", "minicpm-v"))
+            caps = ["completion"]
+            if vision:
+                caps.append("vision")
+            payload = {
+                "modelfile": "",
+                "parameters": "",
+                "template": "",
+                "details": {},
+                "model_info": {},
+                "capabilities": caps,
+            }
+            self._send(200, json.dumps(payload).encode("utf-8"))
+            return
         if path != "/api/chat":
             self._send(404, b'{"error":"not found"}')
             return
