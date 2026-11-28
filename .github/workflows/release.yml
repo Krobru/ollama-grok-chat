@@ -27,6 +27,16 @@ jobs:
       - name: Dépendances
         run: pip install pycdlib pillow
 
+      - name: pdf.js local
+        run: |
+          if [ ! -f vendor/pdfjs/pdf.min.js ] || [ ! -f vendor/pdfjs/pdf.worker.min.js ]; then
+            mkdir -p vendor/pdfjs
+            curl -fsSL -o vendor/pdfjs/pdf.min.js \
+              https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js
+            curl -fsSL -o vendor/pdfjs/pdf.worker.min.js \
+              https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js
+          fi
+
       - name: Icône
         run: python macos/make_icon.py
 
@@ -40,21 +50,23 @@ jobs:
           bash macos/build_app.sh "${{ github.workspace }}/IA privée BF Alliance.app"
           python macos/pack_dmg.py \
             --app "${{ github.workspace }}/IA privée BF Alliance.app" \
-            --out "${{ github.workspace }}/IA-privee-BF-Alliance-1.0.1.dmg"
+            --out "${{ github.workspace }}/IA-privee-BF-Alliance-1.1.0.dmg"
 
-      - name: Publication GitHub Release v1.0.1
+      - name: Publication GitHub Release v1.1.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: IA privée BF Alliance 1.0.1
-          files: IA-privee-BF-Alliance-1.0.1.dmg
+          tag_name: v1.1.0
+          name: IA privée BF Alliance 1.1.0
+          files: IA-privee-BF-Alliance-1.1.0.dmg
           fail_on_unmatched_files: true
           allow_updates: true
           body: |
-            Correctif : le serveur ne démarrait pas sur les Mac Apple Silicon.
+            Nouveauté : tu peux joindre des documents (PDF, Word, texte) et des images, lus entièrement en local.
+
+Correctif 1.0.1 conservé : le serveur démarre correctement sur les Mac Apple Silicon.
 
             **Installation**
-            1. Télécharge `IA-privee-BF-Alliance-1.0.1.dmg`
+            1. Télécharge `IA-privee-BF-Alliance-1.1.0.dmg`
             2. Ouvre-le et glisse **IA privée BF Alliance** dans le dossier Applications (remplace l'ancienne version si elle est déjà là)
             3. Au premier lancement : **clic droit** sur l'icône → **Ouvrir** (l'app n'est pas signée par Apple)
             4. Lance Ollama, puis l'application

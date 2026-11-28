@@ -1,0 +1,3 @@
+Compte rendu BF Alliance — 28 novembre 2026
+
+Points abordés : l’interface de chat locale, le modèle Qwen 2.5 7B, et le fait que toutes les données restent sur le Mac.
