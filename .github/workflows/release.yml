@@ -63,7 +63,7 @@ jobs:
           body: |
             Nouveauté : tu peux joindre des documents (PDF, Word, texte) et des images, lus entièrement en local.
 
-Correctif 1.0.1 conservé : le serveur démarre correctement sur les Mac Apple Silicon.
+            Correctif 1.0.1 conservé : le serveur démarre correctement sur les Mac Apple Silicon.
 
             **Installation**
             1. Télécharge `IA-privee-BF-Alliance-1.1.0.dmg`
