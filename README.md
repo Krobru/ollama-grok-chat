@@ -6,7 +6,7 @@ Convient à un Mac avec Ollama (par ex. Qwen 2.5 7B). Tes conversations restent 
 
 ## Installation (Mac)
 
-1. Télécharge le fichier [IA-privee-BF-Alliance-1.0.0.dmg](https://github.com/Krobru/ollama-grok-chat/releases/download/v1.0.0/IA-privee-BF-Alliance-1.0.0.dmg) depuis la [version 1.0.0](https://github.com/Krobru/ollama-grok-chat/releases/tag/v1.0.0).
+1. Télécharge le fichier [IA-privee-BF-Alliance-1.0.1.dmg](https://github.com/Krobru/ollama-grok-chat/releases/download/v1.0.1/IA-privee-BF-Alliance-1.0.1.dmg) depuis la [version 1.0.1](https://github.com/Krobru/ollama-grok-chat/releases/tag/v1.0.1).
 2. Ouvre le `.dmg`, puis **glisse « IA privée BF Alliance » dans le dossier Applications**.
 3. **Au premier lancement**, macOS bloque les apps non signées. Fais un **clic droit** sur l’icône, puis **Ouvrir**, et confirme. Tu ne le feras qu’une fois.
 4. Lance **Ollama** d’abord, puis l’application. Ton navigateur s’ouvre sur [http://127.0.0.1:8080](http://127.0.0.1:8080).
@@ -24,7 +24,8 @@ Réglages Système → Général → Ouverture et fermeture → Éléments d’o
 ### Si ça ne s’ouvre pas
 
 - **Ollama** doit tourner (icône dans la barre des menus). Le modèle `qwen2.5:7b` (ou un autre) doit être téléchargé : `ollama pull qwen2.5:7b`.
-- L’app s’appuie sur `/usr/bin/python3`. S’il manque, ouvre le Terminal et lance `xcode-select --install`, puis réessaie.
+- L’app utilise de préférence le Python de Homebrew, sinon Python du système en natif (arm64 sur les Mac Apple Silicon). S’il manque, ouvre le Terminal et lance `xcode-select --install`, ou installe Python avec Homebrew, puis réessaie.
+- La version **1.0.1** corrige un problème où le serveur ne démarrait pas sur les Mac Apple Silicon (lancement sous Rosetta).
 - Une autre app utilise déjà le port 8080 ? L’interface tentera quand même d’ouvrir cette adresse. Dans ce cas, arrête le programme qui occupe le port, ou lance plutôt le serveur à la main (voir plus bas).
 
 ## Lancer depuis les sources (sans l’app)
