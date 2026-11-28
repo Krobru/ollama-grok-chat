@@ -1,17 +1,45 @@
 #!/bin/bash
 # Lanceur macOS : démarre le serveur local si le port 8080 est libre, puis ouvre le navigateur.
+# Sur Apple Silicon, un .app lancé depuis le Finder peut tourner sous Rosetta (x86_64).
+# On force alors un Python arm64, sinon le shim /usr/bin/python3 échoue (libxcrun).
 set -u
 RESOURCES="$(cd "$(dirname "$0")/../Resources" && pwd)"
 PORT=8080
 URL="http://127.0.0.1:${PORT}/"
 LOGDIR="${HOME}/Library/Logs"
 LOG="${LOGDIR}/bf-alliance-chat.log"
-PYTHON="/usr/bin/python3"
+
+# Homebrew / officiel d'abord (déjà natifs), sinon arch -arm64 sur Apple Silicon.
+PYTHON=""
+for candidate in \
+  /opt/homebrew/bin/python3 \
+  /opt/homebrew/bin/python3.13 \
+  /opt/homebrew/bin/python3.12 \
+  /opt/homebrew/bin/python3.11 \
+  /usr/local/bin/python3 \
+  /usr/local/bin/python3.13 \
+  /usr/local/bin/python3.12 \
+  /usr/local/bin/python3.11
+do
+  if [ -x "$candidate" ]; then
+    PYTHON="$candidate"
+    break
+  fi
+done
+if [ -z "$PYTHON" ]; then
+  if [ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then
+    PYTHON="/usr/bin/arch -arm64 /usr/bin/python3"
+  else
+    PYTHON="/usr/bin/python3"
+  fi
+fi
 
 mkdir -p "$LOGDIR"
 {
   echo "---- $(date) ----"
   echo "Resources: $RESOURCES"
+  echo "Python: $PYTHON"
+  echo "arch: $(/usr/bin/uname -m 2>/dev/null || true)"
 } >>"$LOG"
 
 port_in_use() {
@@ -28,8 +56,9 @@ display dialog "$1" with title "IA privée BF Alliance" buttons {"OK"} default b
 OSA
 }
 
-if ! "$PYTHON" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)" >>"$LOG" 2>&1; then
-  alert "Python 3 est introuvable ou incomplet. Ouvre le Terminal et lance :\n\nxcode-select --install\n\nPuis relance l’application."
+# $PYTHON volontairement non quoté : peut être « /usr/bin/arch -arm64 /usr/bin/python3 ».
+if ! $PYTHON -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)" >>"$LOG" 2>&1; then
+  alert "Python 3 est introuvable ou incomplet. Ouvre le Terminal et lance :\n\nxcode-select --install\n\nou installe Python avec Homebrew, puis relance l’application."
   exit 1
 fi
 
@@ -37,7 +66,7 @@ STARTED=0
 PID=""
 if ! port_in_use; then
   cd "$RESOURCES" || exit 1
-  "$PYTHON" server.py --host 127.0.0.1 --port "$PORT" >>"$LOG" 2>&1 &
+  $PYTHON server.py --host 127.0.0.1 --port "$PORT" >>"$LOG" 2>&1 &
   PID=$!
   STARTED=1
   for _ in $(seq 1 50); do

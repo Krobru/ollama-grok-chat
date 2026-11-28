@@ -40,23 +40,23 @@ jobs:
           bash macos/build_app.sh "${{ github.workspace }}/IA privée BF Alliance.app"
           python macos/pack_dmg.py \
             --app "${{ github.workspace }}/IA privée BF Alliance.app" \
-            --out "${{ github.workspace }}/IA-privee-BF-Alliance-1.0.0.dmg"
+            --out "${{ github.workspace }}/IA-privee-BF-Alliance-1.0.1.dmg"
 
-      - name: Publication GitHub Release v1.0.0
+      - name: Publication GitHub Release v1.0.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: IA privée BF Alliance 1.0.0
-          files: IA-privee-BF-Alliance-1.0.0.dmg
+          tag_name: v1.0.1
+          name: IA privée BF Alliance 1.0.1
+          files: IA-privee-BF-Alliance-1.0.1.dmg
           fail_on_unmatched_files: true
           allow_updates: true
           body: |
-            Application macOS installable pour discuter avec Ollama en local.
+            Correctif : le serveur ne démarrait pas sur les Mac Apple Silicon.
 
             **Installation**
-            1. Télécharge `IA-privee-BF-Alliance-1.0.0.dmg`
-            2. Ouvre-le et glisse **IA privée BF Alliance** dans le dossier Applications
+            1. Télécharge `IA-privee-BF-Alliance-1.0.1.dmg`
+            2. Ouvre-le et glisse **IA privée BF Alliance** dans le dossier Applications (remplace l'ancienne version si elle est déjà là)
             3. Au premier lancement : **clic droit** sur l'icône → **Ouvrir** (l'app n'est pas signée par Apple)
             4. Lance Ollama, puis l'application
 
-            Tout reste sur ta machine. Python 3 (`/usr/bin/python3`) est requis ; si besoin : `xcode-select --install`.
+            Tout reste sur ta machine. L'app utilise de préférence le Python de Homebrew, sinon Python du système en natif (arm64).
