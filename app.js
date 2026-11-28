@@ -41,11 +41,33 @@
     tempVal: document.getElementById("temp-val"),
     btnSettingsSave: document.getElementById("btn-settings-save"),
     btnSettingsCancel: document.getElementById("btn-settings-cancel"),
+    btnAttach: document.getElementById("btn-attach"),
+    fileInput: document.getElementById("file-input"),
+    chips: document.getElementById("attach-chips"),
+    visionNotice: document.getElementById("vision-notice"),
+    dropOverlay: document.getElementById("drop-overlay"),
+    setMaxchars: document.getElementById("set-maxchars"),
+    setNumctx: document.getElementById("set-numctx"),
   };
 
   let state = loadState();
   let abortCtl = null;
   let streaming = false;
+  let pending = []; // pièces jointes en cours de composition
+  let modelCaps = {}; // nom → { vision: bool }
+  let dragDepth = 0;
+
+  const MAX_FILE = 20 * 1024 * 1024;
+  const TEXT_EXT = new Set([
+    "txt", "md", "markdown", "csv", "json", "xml", "html", "htm", "log",
+    "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss", "less",
+    "py", "rb", "go", "rs", "java", "kt", "c", "h", "cpp", "hpp", "cc", "cs",
+    "php", "sh", "bash", "zsh", "sql", "yml", "yaml", "toml", "ini", "conf",
+    "cfg", "env", "r", "swift", "m", "mm", "lua", "pl", "ps1", "bat",
+    "vue", "svelte", "gradle", "makefile", "dockerfile",
+  ]);
+  const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "webp", "gif"]);
+  const SERVER_EXT = new Set(["docx", "odt", "rtf", "doc"]);
 
   function defaultState() {
     return {
@@ -54,6 +76,8 @@
         systemPrompt: DEFAULT_SYSTEM,
         temperature: 0.7,
         model: "qwen2.5:7b",
+        maxDocChars: 24000,
+        numCtx: 16384,
       },
       conversations: [],
       currentId: null,
@@ -77,7 +101,17 @@
   }
 
   function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const clone = JSON.parse(
+      JSON.stringify(state, (key, val) => {
+        if (key === "images" || key === "imageData") return undefined;
+        return val;
+      })
+    );
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(clone));
+    } catch {
+      /* quota : on ignore, l'état reste en mémoire */
+    }
   }
 
   function currentConv() {
@@ -110,6 +144,266 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
+
+
+  if (window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdfjs/pdf.worker.min.js";
+  }
+
+  function extOf(name) {
+    const n = (name || "").toLowerCase();
+    const i = n.lastIndexOf(".");
+    return i >= 0 ? n.slice(i + 1) : "";
+  }
+
+  function formatSize(n) {
+    if (n < 1024) return n + " o";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace(".", ",") + " Ko";
+    return (n / (1024 * 1024)).toFixed(1).replace(".", ",") + " Mo";
+  }
+
+  function kindOf(file) {
+    const ext = extOf(file.name);
+    const mime = (file.type || "").toLowerCase();
+    if (IMAGE_EXT.has(ext) || mime.startsWith("image/")) return "image";
+    if (ext === "pdf" || mime === "application/pdf") return "pdf";
+    if (SERVER_EXT.has(ext)) return "office";
+    if (TEXT_EXT.has(ext) || mime.startsWith("text/") || mime === "application/json") return "text";
+    return "unknown";
+  }
+
+  function truncateText(text, limit) {
+    const lim = Math.max(1000, Number(limit) || 24000);
+    if (text.length <= lim) return { text, truncated: false };
+    const cut = text.slice(0, lim);
+    const last = cut.lastIndexOf("\n");
+    const body = last > lim * 0.7 ? cut.slice(0, last) : cut;
+    const warn =
+      `\n\n[Extrait tronqué : ${body.length} caractères sur ${text.length}. ` +
+      `Tu peux augmenter la limite dans les paramètres.]`;
+    return { text: body + warn, truncated: true };
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => {
+        const s = String(r.result || "");
+        const i = s.indexOf(",");
+        resolve(i >= 0 ? s.slice(i + 1) : s);
+      };
+      r.onerror = () => reject(new Error("Lecture de l’image impossible."));
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function extractPdf(buffer) {
+    if (!window.pdfjsLib) {
+      throw new Error("Le lecteur PDF local n’est pas chargé.");
+    }
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+    const pages = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const content = await page.getTextContent();
+      pages.push(content.items.map((it) => it.str || "").join(" ").replace(/[ \t]+/g, " ").trim());
+    }
+    return pages.filter(Boolean).join("\n\n").trim();
+  }
+
+  async function extractOnServer(file) {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    const res = await fetch("/api/extract", { method: "POST", body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Extraction impossible.");
+    return data.text || "";
+  }
+
+  async function processFile(file) {
+    if (file.size > MAX_FILE) {
+      throw new Error("« " + file.name + " » dépasse 20 Mo.");
+    }
+    const kind = kindOf(file);
+    const att = {
+      id: uid(),
+      name: file.name,
+      size: file.size,
+      type: file.type || "",
+      kind,
+      status: "loading",
+      text: "",
+      truncated: false,
+      imageData: null,
+      error: "",
+    };
+    if (kind === "unknown") {
+      att.status = "error";
+      att.error = "Format non pris en charge.";
+      return att;
+    }
+    try {
+      if (kind === "image") {
+        att.imageData = await fileToBase64(file);
+        att.status = "ok";
+      } else if (kind === "text") {
+        const raw = await file.text();
+        const t = truncateText(raw, state.settings.maxDocChars);
+        att.text = t.text;
+        att.truncated = t.truncated;
+        att.status = "ok";
+      } else if (kind === "pdf") {
+        const buf = await file.arrayBuffer();
+        const raw = await extractPdf(buf);
+        const t = truncateText(raw || "", state.settings.maxDocChars);
+        att.text = t.text;
+        att.truncated = t.truncated;
+        att.status = "ok";
+        if (!att.text.trim()) att.error = "Aucun texte extractible (PDF scanné ?).";
+      } else if (kind === "office") {
+        const raw = await extractOnServer(file);
+        const t = truncateText(raw || "", state.settings.maxDocChars);
+        att.text = t.text;
+        att.truncated = t.truncated;
+        att.status = "ok";
+      }
+    } catch (err) {
+      att.status = "error";
+      att.error = (err && err.message) || "Lecture impossible.";
+    }
+    return att;
+  }
+
+  async function addFiles(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length) return;
+    for (const file of files) {
+      const att = await processFile(file);
+      pending.push(att);
+      renderPending();
+      updateVisionNotice();
+    }
+    updateSendEnabled();
+  }
+
+  function removePending(id) {
+    pending = pending.filter((a) => a.id !== id);
+    renderPending();
+    updateVisionNotice();
+    updateSendEnabled();
+  }
+
+  function clearPending() {
+    pending = [];
+    renderPending();
+    updateVisionNotice();
+    updateSendEnabled();
+  }
+
+  function chipHtml(att, removable) {
+    const cls = ["chip"];
+    if (att.status === "loading") cls.push("busy");
+    if (att.status === "error") cls.push("err");
+    if (att.truncated) cls.push("warn");
+    let meta = formatSize(att.size);
+    if (att.status === "loading") meta = "Lecture…";
+    else if (att.status === "error") meta = att.error || "Erreur";
+    else if (att.truncated) meta += " · extrait tronqué";
+    const x = removable
+      ? `<button type="button" class="chip-x" data-remove="${att.id}" aria-label="Retirer">×</button>`
+      : "";
+    return `<span class="${cls.join(" ")}" title="${escapeHtml(att.error || att.name)}">
+      <span class="chip-meta"><span class="chip-name">${escapeHtml(att.name)}</span>
+      <span class="chip-size">${escapeHtml(meta)}</span></span>${x}</span>`;
+  }
+
+  function renderPending() {
+    if (!pending.length) {
+      els.chips.hidden = true;
+      els.chips.innerHTML = "";
+      return;
+    }
+    els.chips.hidden = false;
+    els.chips.innerHTML = pending.map((a) => chipHtml(a, true)).join("");
+  }
+
+  function modelHasVision() {
+    const name = els.modelSelect.value || state.settings.model;
+    const cap = modelCaps[name];
+    if (!cap) return false;
+    return !!cap.vision;
+  }
+
+  function updateVisionNotice() {
+    const hasImg = pending.some((a) => a.kind === "image" && a.status === "ok");
+    if (hasImg && !modelHasVision()) {
+      els.visionNotice.hidden = false;
+      els.visionNotice.textContent =
+        "Ce modèle ne lit pas les images. Pour analyser une photo, choisis un modèle vision comme qwen2.5vl:7b ou llava:7b (à télécharger avec ollama pull).";
+    } else {
+      els.visionNotice.hidden = true;
+      els.visionNotice.textContent = "";
+    }
+  }
+
+  async function refreshCapabilities(name) {
+    const model = name || els.modelSelect.value || state.settings.model;
+    if (!model) return;
+    if (modelCaps[model]) {
+      updateVisionNotice();
+      return;
+    }
+    try {
+      const res = await fetch(api("/api/show"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: model }),
+      });
+      if (!res.ok) throw new Error("show");
+      const data = await res.json();
+      const caps = data.capabilities || (data.details && data.details.capabilities) || [];
+      const list = Array.isArray(caps) ? caps.map((c) => String(c).toLowerCase()) : [];
+      modelCaps[model] = { vision: list.includes("vision") };
+    } catch {
+      modelCaps[model] = { vision: /vl|vision|llava|minicpm-v|moondream/i.test(model) };
+    }
+    updateVisionNotice();
+  }
+
+  function composeUserPayload(typed, atts) {
+    const blocks = [];
+    const prompt = (typed || "").trim();
+    if (prompt) blocks.push(prompt);
+    const images = [];
+    const meta = [];
+    for (const a of atts) {
+      if (a.status !== "ok") continue;
+      const saved = {
+        name: a.name,
+        size: a.size,
+        type: a.type,
+        kind: a.kind,
+        truncated: !!a.truncated,
+      };
+      if (a.kind === "image") {
+        if (a.imageData) images.push(a.imageData);
+        blocks.push("Image jointe : " + a.name);
+        saved.kind = "image";
+      } else if (a.text) {
+        saved.text = a.text;
+        blocks.push("Document : " + a.name + "\n```\n" + a.text + "\n```");
+      }
+      meta.push(saved);
+    }
+    return { prompt, content: blocks.join("\n\n"), images, attachments: meta };
+  }
+
+  function updateSendEnabled() {
+    const ready = pending.some((a) => a.status === "ok");
+    const loading = pending.some((a) => a.status === "loading");
+    els.btnSend.disabled = streaming || loading || (!els.prompt.value.trim() && !ready);
+  }
+
 
   function inlineMd(text) {
     let s = escapeHtml(text);
@@ -231,6 +525,7 @@
     syncLayout();
     els.prompt.focus();
     closeSidebar();
+    clearPending();
   }
 
   function selectConv(id) {
@@ -240,6 +535,7 @@
     renderMessages();
     syncLayout();
     closeSidebar();
+    clearPending();
   }
 
   function deleteConv(id, ev) {
@@ -337,9 +633,16 @@
     </div>`;
     const content = wrap.querySelector(".content");
     if (isUser) {
+      const atts = msg.attachments || [];
+      if (atts.length) {
+        const row = document.createElement("div");
+        row.className = "chips";
+        row.innerHTML = atts.map((a) => chipHtml(a, false)).join("");
+        content.appendChild(row);
+      }
       const bubble = document.createElement("div");
       bubble.className = "bubble";
-      bubble.textContent = msg.content;
+      bubble.textContent = msg.prompt || msg.content;
       content.appendChild(bubble);
     } else if (isError) {
       const bubble = document.createElement("div");
@@ -441,6 +744,7 @@
         saveState();
       }
       setStatus("ok", "Ollama prêt");
+      refreshCapabilities(els.modelSelect.value);
     } catch {
       els.modelSelect.innerHTML = "";
       const opt = document.createElement("option");
@@ -454,14 +758,19 @@
   function setStreaming(on) {
     streaming = on;
     els.body.classList.toggle("streaming", on);
-    els.btnSend.disabled = on || !els.prompt.value.trim();
+    updateSendEnabled();
   }
 
   async function send(text, opts) {
     const regenerate = !!(opts && opts.regenerate);
-    const content = (text || "").trim();
-    if (!content && !regenerate) return;
+    const readyAtts = pending.filter((a) => a.status === "ok");
+    const payload = regenerate
+      ? null
+      : composeUserPayload(text, readyAtts);
+    const content = payload ? payload.content : "";
+    if (!regenerate && !content) return;
     if (streaming) return;
+    if (!regenerate && pending.some((a) => a.status === "loading")) return;
 
     let conv = currentConv();
     if (!conv) {
@@ -470,13 +779,22 @@
     }
 
     if (!regenerate) {
-      conv.messages.push({ role: "user", content });
-      if (conv.title === "Nouveau chat") conv.title = titleFrom(content);
+      const userMsg = {
+        role: "user",
+        content,
+        prompt: payload.prompt,
+        attachments: payload.attachments,
+      };
+      if (payload.images.length) userMsg.images = payload.images;
+      conv.messages.push(userMsg);
+      if (conv.title === "Nouveau chat") {
+        conv.title = titleFrom(payload.prompt || (payload.attachments[0] && payload.attachments[0].name) || content);
+      }
       conv.updatedAt = Date.now();
-      // Move to top
       state.conversations = [conv, ...state.conversations.filter((c) => c.id !== conv.id)];
       saveState();
       els.prompt.value = "";
+      clearPending();
       autoResize();
       renderSidebar();
       renderMessages();
@@ -487,9 +805,20 @@
     const messages = [];
     const sys = (state.settings.systemPrompt || "").trim();
     if (sys) messages.push({ role: "system", content: sys });
+    let hasDocs = false;
     conv.messages
       .filter((m) => m.role === "user" || m.role === "assistant")
-      .forEach((m) => messages.push({ role: m.role, content: m.content }));
+      .forEach((m) => {
+        const item = { role: m.role, content: m.content };
+        if (m.role === "user" && m.images && m.images.length) item.images = m.images;
+        if (m.attachments && m.attachments.length) hasDocs = true;
+        messages.push(item);
+      });
+    const options = { temperature: Number(state.settings.temperature) || 0 };
+    if (hasDocs) {
+      const ctx = Number(state.settings.numCtx) || 16384;
+      if (ctx > 0) options.num_ctx = ctx;
+    }
 
     const assistantMsg = { role: "assistant", content: "" };
     conv.messages.push(assistantMsg);
@@ -509,7 +838,7 @@
           model,
           messages,
           stream: true,
-          options: { temperature: Number(state.settings.temperature) || 0 },
+          options,
         }),
         signal: abortCtl.signal,
       });
@@ -618,6 +947,8 @@
     els.setSystem.value = state.settings.systemPrompt || "";
     els.setTemp.value = String(state.settings.temperature ?? 0.7);
     els.tempVal.textContent = Number(els.setTemp.value).toFixed(1);
+    els.setMaxchars.value = String(state.settings.maxDocChars ?? 24000);
+    els.setNumctx.value = String(state.settings.numCtx ?? 16384);
     els.overlay.classList.add("open");
     closeSidebar();
   }
@@ -630,6 +961,8 @@
     state.settings.ollamaUrl = els.setUrl.value.trim();
     state.settings.systemPrompt = els.setSystem.value;
     state.settings.temperature = Number(els.setTemp.value);
+    state.settings.maxDocChars = Math.max(2000, Number(els.setMaxchars.value) || 24000);
+    state.settings.numCtx = Math.max(2048, Number(els.setNumctx.value) || 16384);
     saveState();
     closeSettings();
     loadModels();
@@ -654,6 +987,8 @@
   els.modelSelect.addEventListener("change", () => {
     state.settings.model = els.modelSelect.value;
     saveState();
+    refreshCapabilities(els.modelSelect.value);
+    updateVisionNotice();
   });
 
   els.convList.addEventListener("click", (e) => {
@@ -682,7 +1017,7 @@
   els.btnStop.addEventListener("click", stop);
   els.prompt.addEventListener("input", () => {
     autoResize();
-    els.btnSend.disabled = streaming || !els.prompt.value.trim();
+    updateSendEnabled();
   });
   els.prompt.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -705,11 +1040,69 @@
     }
   });
 
+
+  els.chips.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-remove]");
+    if (!btn) return;
+    removePending(btn.getAttribute("data-remove"));
+  });
+  els.btnAttach.addEventListener("click", () => els.fileInput.click());
+  els.fileInput.addEventListener("change", () => {
+    const files = els.fileInput.files;
+    addFiles(files);
+    els.fileInput.value = "";
+  });
+
+  function isFileDrag(e) {
+    const types = e.dataTransfer && e.dataTransfer.types;
+    if (!types) return false;
+    return Array.from(types).includes("Files");
+  }
+  document.addEventListener("dragenter", (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth += 1;
+    document.body.classList.add("dragging");
+  });
+  document.addEventListener("dragover", (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  });
+  document.addEventListener("dragleave", (e) => {
+    if (!isFileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) document.body.classList.remove("dragging");
+  });
+  document.addEventListener("drop", (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove("dragging");
+    addFiles(e.dataTransfer.files);
+  });
+
+  document.addEventListener("paste", (e) => {
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    const files = [];
+    for (const it of items) {
+      if (it.kind === "file") {
+        const f = it.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length) {
+      e.preventDefault();
+      addFiles(files);
+    }
+  });
+
   /* ——— Init ——— */
   renderSidebar();
   renderMessages();
   syncLayout();
-  els.btnSend.disabled = !els.prompt.value.trim();
+  updateSendEnabled();
   loadModels();
   els.prompt.focus();
 })();

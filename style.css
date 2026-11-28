@@ -647,3 +647,108 @@ body.streaming #btn-stop { display: inline-flex; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+
+/* ——— Attachments ——— */
+.composer-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  background: #141418;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 8px 5px 12px;
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.2;
+}
+.chip .chip-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chip .chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+.chip .chip-size {
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+.chip .chip-x {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.chip .chip-x:hover { background: #1c1c22; color: var(--text); }
+.chip.busy { opacity: 0.65; }
+.chip.err { border-color: rgba(244, 33, 46, 0.35); }
+.chip.warn .chip-size { color: #fbbf24; }
+
+.msg .chips { margin-bottom: 8px; }
+.msg .chips .chip { padding-right: 12px; }
+
+.notice {
+  font-size: 12.5px;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  border-radius: 12px;
+  padding: 8px 12px;
+  line-height: 1.45;
+}
+
+.attach-btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  color: var(--text-dim);
+  margin-bottom: 1px;
+}
+.attach-btn:hover { background: #1c1c22; color: var(--accent); }
+.attach-btn svg { width: 18px; height: 18px; }
+
+#drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(5, 5, 6, 0.82);
+  border: 2px dashed var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+#drop-overlay[hidden] { display: none; }
+#drop-overlay p {
+  font-size: 1.4rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+#drop-overlay span { color: var(--text-dim); font-size: 14px; }
+
+body.dragging #drop-overlay { display: flex; }

@@ -52,15 +52,27 @@
     </div>
   </div>
 
-  <form id="composer" class="composer" autocomplete="off">
-    <textarea id="prompt" rows="1" placeholder="Écris un message…" autofocus></textarea>
-    <button type="submit" id="btn-send" aria-label="Envoyer" title="Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.6 21 12 3.4 3.4l.1 7.2L15 12 3.5 13.4z"/></svg>
-    </button>
-    <button type="button" id="btn-stop" aria-label="Arrêter">
-      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-    </button>
+  <form id="composer" class="composer-wrap" autocomplete="off">
+    <div id="attach-chips" class="chips" hidden></div>
+    <p id="vision-notice" class="notice" hidden></p>
+    <div class="composer">
+      <button type="button" id="btn-attach" class="icon-btn attach-btn" aria-label="Joindre un document" title="Joindre un document ou une image">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.6 12.1 20.9a5.2 5.2 0 0 1-7.4-7.4l9.9-9.9a3.5 3.5 0 0 1 4.9 4.9l-9.9 9.9a1.7 1.7 0 1 1-2.5-2.5l8.5-8.5"/></svg>
+      </button>
+      <input type="file" id="file-input" multiple hidden accept=".txt,.md,.csv,.json,.xml,.html,.htm,.log,.pdf,.docx,.odt,.rtf,.png,.jpg,.jpeg,.webp,.gif,.js,.ts,.py,.css,.sh,.c,.h,.java,.go,.rs,.rb,.php,.sql,.yml,.yaml,.toml,text/*,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">
+      <textarea id="prompt" rows="1" placeholder="Écris un message, ou joins un document…" autofocus></textarea>
+      <button type="submit" id="btn-send" aria-label="Envoyer" title="Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.6 21 12 3.4 3.4l.1 7.2L15 12 3.5 13.4z"/></svg>
+      </button>
+      <button type="button" id="btn-stop" aria-label="Arrêter">
+        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+      </button>
+    </div>
   </form>
+  <div id="drop-overlay" hidden>
+    <p>Dépose tes fichiers ici</p>
+    <span>PDF, Word, texte, images — tout reste sur ton Mac</span>
+  </div>
 
   <div id="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div id="settings">
@@ -82,6 +94,16 @@
         </div>
         <p class="hint">0 = réponses plus stables, 2 = plus créatives.</p>
       </div>
+      <div class="field">
+        <label for="set-maxchars">Limite d’extrait par document (caractères)</label>
+        <input type="number" id="set-maxchars" min="2000" max="200000" step="1000" value="24000">
+        <p class="hint">Au-delà, l’extrait est tronqué (les petits modèles ont un contexte limité).</p>
+      </div>
+      <div class="field">
+        <label for="set-numctx">Fenêtre de contexte si un document est joint</label>
+        <input type="number" id="set-numctx" min="2048" max="131072" step="1024" value="16384">
+        <p class="hint">Envoyé à Ollama comme num_ctx. 16384 convient en général à un modèle 7B.</p>
+      </div>
       <div class="settings-actions">
         <button type="button" class="btn-ghost" id="btn-settings-cancel">Annuler</button>
         <button type="button" class="btn-primary" id="btn-settings-save">Enregistrer</button>
@@ -89,6 +111,7 @@
     </div>
   </div>
 
+  <script src="vendor/pdfjs/pdf.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

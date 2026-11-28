@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+MAX_UPLOAD = 20 * 1024 * 1024  # 20 Mo
 OLLAMA = "http://127.0.0.1:11434"
 HOP_BY_HOP = {
     "connection",
@@ -64,7 +65,7 @@ def safe_path(url_path: str) -> str | None:
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     ollama_url = OLLAMA
-    server_version = "BFAllianceChat/1.0"
+    server_version = "BFAllianceChat/1.1"
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
@@ -73,7 +74,7 @@ class Handler(BaseHTTPRequestHandler):
         # Même origine en usage normal ; en-têtes au cas où.
         self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin", "*"))
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Filename")
         self.send_header("Access-Control-Max-Age", "86400")
 
     def do_OPTIONS(self):
@@ -95,7 +96,10 @@ class Handler(BaseHTTPRequestHandler):
             self.serve_static(head_only=True)
 
     def do_POST(self):
-        if self.path.startswith("/api/"):
+        path = self.path.split("?", 1)[0]
+        if path == "/api/extract":
+            self.handle_extract()
+        elif self.path.startswith("/api/"):
             self.proxy("POST")
         else:
             self.send_error(404, "Not Found")
@@ -114,6 +118,8 @@ class Handler(BaseHTTPRequestHandler):
             ctype = "text/html; charset=utf-8"
         elif full.endswith(".svg"):
             ctype = "image/svg+xml"
+        elif full.endswith(".mjs"):
+            ctype = "application/javascript; charset=utf-8"
         try:
             length = os.path.getsize(full)
             self.send_response(200)
@@ -193,6 +199,163 @@ class Handler(BaseHTTPRequestHandler):
                     break
         finally:
             conn.close()
+
+
+
+def _send_json(handler, status, payload):
+    import json
+
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    handler.send_response(status)
+    handler._cors()
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def _xml_paragraphs(data, paragraph_tags):
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(data)
+    paras = []
+    for el in root.iter():
+        tag = el.tag.rsplit("}", 1)[-1]
+        if tag in paragraph_tags:
+            bits = []
+            for child in el.iter():
+                if child.text:
+                    bits.append(child.text)
+                if child.tail and child is not el:
+                    bits.append(child.tail)
+            line = "".join(bits).strip()
+            if line:
+                paras.append(line)
+    return "\n".join(paras).strip()
+
+
+def extract_docx(data):
+    import zipfile
+    from io import BytesIO
+
+    with zipfile.ZipFile(BytesIO(data)) as zf:
+        xml = zf.read("word/document.xml")
+    return _xml_paragraphs(xml, ("p",))
+
+
+def extract_odt(data):
+    import zipfile
+    from io import BytesIO
+
+    with zipfile.ZipFile(BytesIO(data)) as zf:
+        xml = zf.read("content.xml")
+    return _xml_paragraphs(xml, ("p", "h"))
+
+
+def extract_via_textutil(data, suffix):
+    import subprocess
+    import tempfile
+
+    tool = "/usr/bin/textutil"
+    if not os.path.isfile(tool):
+        raise RuntimeError(
+            "Ce format nécessite textutil (présent sur macOS). "
+            "Convertis le fichier en .txt ou .docx, ou ouvre l’app sur un Mac."
+        )
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(suffix=suffix)
+        os.close(fd)
+        with open(tmp, "wb") as f:
+            f.write(data)
+        proc = subprocess.run(
+            [tool, "-stdout", "-convert", "txt", tmp],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or b"").decode("utf-8", "replace")
+            raise RuntimeError(err.strip() or "textutil a échoué")
+        return proc.stdout.decode("utf-8", "replace").strip()
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def parse_upload(handler):
+    length = int(handler.headers.get("Content-Length") or 0)
+    if length > MAX_UPLOAD:
+        raise ValueError("Fichier trop volumineux (limite : 20 Mo).")
+    body = handler.rfile.read(length) if length else b""
+    if len(body) > MAX_UPLOAD:
+        raise ValueError("Fichier trop volumineux (limite : 20 Mo).")
+    ctype = handler.headers.get("Content-Type") or ""
+    name = handler.headers.get("X-Filename") or "document"
+    if "multipart/form-data" in ctype:
+        import email
+
+        raw = b"Content-Type: " + ctype.encode("utf-8") + b"\r\n\r\n" + body
+        msg = email.message_from_bytes(raw)
+        for part in msg.walk():
+            filename = part.get_filename()
+            payload = part.get_payload(decode=True)
+            if payload is None:
+                continue
+            if filename:
+                return filename, payload
+            if part.get_content_maintype() != "multipart":
+                return name, payload
+        raise ValueError("Aucun fichier dans la requête.")
+    return name, body
+
+
+def handle_extract(self):
+    try:
+        name, data = parse_upload(self)
+    except ValueError as exc:
+        _send_json(self, 400, {"error": str(exc)})
+        return
+    except Exception as exc:
+        _send_json(self, 400, {"error": "Requête invalide (%s)" % exc})
+        return
+
+    ext = os.path.splitext(name)[1].lower()
+    try:
+        if ext == ".docx":
+            text = extract_docx(data)
+        elif ext == ".odt":
+            text = extract_odt(data)
+        elif ext in {".rtf", ".doc"}:
+            text = extract_via_textutil(data, ext)
+        else:
+            _send_json(
+                self,
+                415,
+                {
+                    "error": (
+                        "Format non pris en charge côté serveur : %s. "
+                        "Les PDF et les fichiers texte sont lus dans le navigateur."
+                        % (ext or "inconnu")
+                    )
+                },
+            )
+            return
+    except RuntimeError as exc:
+        _send_json(self, 422, {"error": str(exc)})
+        return
+    except KeyError:
+        _send_json(self, 422, {"error": "Fichier %s incomplet ou illisible." % ext})
+        return
+    except Exception as exc:
+        _send_json(self, 500, {"error": "Extraction impossible (%s)" % exc})
+        return
+
+    _send_json(self, 200, {"name": name, "text": text, "chars": len(text)})
+
+
+Handler.handle_extract = handle_extract
 
 
 def main(argv=None):
