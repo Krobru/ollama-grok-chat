@@ -130,7 +130,7 @@ def main():
         # Lien typique « glisser vers Applications »
         os.symlink("/Applications", stage / "Applications")
         (stage / "Lisez-moi.txt").write_text(
-            "IA privée BF Alliance 1.0.1\n\n"
+            "IA privée BF Alliance 1.1.0\n\n"
             "1. Glisse « IA privée BF Alliance » dans le dossier Applications.\n"
             "2. Au premier lancement : clic droit sur l’icône > Ouvrir\n"
             "   (l’app n’est pas signée par Apple ; macOS le demande une seule fois).\n"

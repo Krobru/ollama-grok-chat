@@ -6,7 +6,7 @@ Convient à un Mac avec Ollama (par ex. Qwen 2.5 7B). Tes conversations restent 
 
 ## Installation (Mac)
 
-1. Télécharge le fichier [IA-privee-BF-Alliance-1.0.1.dmg](https://github.com/Krobru/ollama-grok-chat/releases/download/v1.0.1/IA-privee-BF-Alliance-1.0.1.dmg) depuis la [version 1.0.1](https://github.com/Krobru/ollama-grok-chat/releases/tag/v1.0.1).
+1. Télécharge le fichier [IA-privee-BF-Alliance-1.1.0.dmg](https://github.com/Krobru/ollama-grok-chat/releases/download/v1.1.0/IA-privee-BF-Alliance-1.1.0.dmg) depuis la [version 1.1.0](https://github.com/Krobru/ollama-grok-chat/releases/tag/v1.1.0).
 2. Ouvre le `.dmg`, puis **glisse « IA privée BF Alliance » dans le dossier Applications**.
 3. **Au premier lancement**, macOS bloque les apps non signées. Fais un **clic droit** sur l’icône, puis **Ouvrir**, et confirme. Tu ne le feras qu’une fois.
 4. Lance **Ollama** d’abord, puis l’application. Ton navigateur s’ouvre sur [http://127.0.0.1:8080](http://127.0.0.1:8080).
@@ -25,7 +25,7 @@ Réglages Système → Général → Ouverture et fermeture → Éléments d’o
 
 - **Ollama** doit tourner (icône dans la barre des menus). Le modèle `qwen2.5:7b` (ou un autre) doit être téléchargé : `ollama pull qwen2.5:7b`.
 - L’app utilise de préférence le Python de Homebrew, sinon Python du système en natif (arm64 sur les Mac Apple Silicon). S’il manque, ouvre le Terminal et lance `xcode-select --install`, ou installe Python avec Homebrew, puis réessaie.
-- La version **1.0.1** corrige un problème où le serveur ne démarrait pas sur les Mac Apple Silicon (lancement sous Rosetta).
+- La version **1.0.1** (conservée) corrige un problème où le serveur ne démarrait pas sur les Mac Apple Silicon (lancement sous Rosetta).
 - Une autre app utilise déjà le port 8080 ? L’interface tentera quand même d’ouvrir cette adresse. Dans ce cas, arrête le programme qui occupe le port, ou lance plutôt le serveur à la main (voir plus bas).
 
 ## Lancer depuis les sources (sans l’app)
@@ -63,7 +63,18 @@ launchctl setenv OLLAMA_ORIGINS "http://localhost:8080"
 - Adresse d’Ollama configurable (vide = même origine, via le proxy)
 - Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne
 - Vitesse d’écriture (tokens/s) à la fin de chaque réponse
+- Pièces jointes : PDF, Word (.docx), texte, code, images (trombone, glisser-déposer, coller)
 - Interface en français, tutoiement, présentation soignée
+
+## Joindre un document
+
+Clique sur le trombone à gauche du champ, glisse un fichier, ou colle une image. Les formats lus **entièrement sur ton Mac** :
+
+- Texte et code (`.txt`, `.md`, `.csv`, `.json`, `.html`, `.py`, …) et **PDF** (via un lecteur local, sans Internet)
+- Word `.docx` (et `.odt` / `.rtf` sur macOS) via le petit serveur de l’app
+- Images (`.png`, `.jpg`, `.webp`, `.gif`) : envoyées au modèle s’il gère la vision (par ex. `qwen2.5vl:7b` ou `llava:7b`)
+
+Taille max. : 20 Mo. Les extraits trop longs sont tronqués (limite réglable dans les paramètres, 24 000 caractères par défaut), car les petits modèles ont un contexte limité. Rien n’est envoyé sur Internet.
 
 Open WebUI peut rester installé à côté : les deux ne se marchent pas dessus.
 

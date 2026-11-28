@@ -20,6 +20,11 @@ for f in index.html app.js style.css favicon.svg server.py; do
   cp "$ROOT/$f" "$CONTENTS/Resources/$f"
 done
 chmod 755 "$CONTENTS/Resources/server.py"
+# Lecteur PDF local (pdf.js), sans CDN
+if [ -d "$ROOT/vendor" ]; then
+  rm -rf "$CONTENTS/Resources/vendor"
+  cp -R "$ROOT/vendor" "$CONTENTS/Resources/vendor"
+fi
 
 # Marqueurs typiques d'un bundle macOS
 touch "$APP/Contents/PkgInfo" 2>/dev/null || true
