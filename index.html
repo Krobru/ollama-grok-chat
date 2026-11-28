@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#050506">
+  <title>IA privée BF Alliance</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="empty">
+  <div id="app">
+    <aside id="sidebar">
+      <div class="sidebar-head">
+        <button type="button" id="btn-new" title="Nouveau chat (⌘N)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Nouveau chat
+        </button>
+      </div>
+      <nav id="conv-list" aria-label="Historique des conversations"></nav>
+      <div class="sidebar-foot">
+        <button type="button" id="btn-settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/></svg>
+          Paramètres
+        </button>
+        <p class="brand">IA privée BF Alliance</p>
+      </div>
+    </aside>
+    <div id="sidebar-backdrop"></div>
+
+    <div id="main">
+      <header id="topbar">
+        <button type="button" id="btn-menu" class="icon-btn" aria-label="Ouvrir le menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <select id="model-select" aria-label="Modèle"></select>
+        <div id="status"><span class="dot"></span><span class="label">Connexion…</span></div>
+      </header>
+
+      <div id="stage">
+        <div id="empty-state">
+          <h1>Que veux-tu savoir ?</h1>
+          <div id="empty-composer"></div>
+        </div>
+        <div id="messages" role="log" aria-live="polite"></div>
+      </div>
+
+      <div id="dock">
+        <div id="dock-composer"></div>
+      </div>
+    </div>
+  </div>
+
+  <form id="composer" class="composer" autocomplete="off">
+    <textarea id="prompt" rows="1" placeholder="Écris un message…" autofocus></textarea>
+    <button type="submit" id="btn-send" aria-label="Envoyer" title="Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.6 21 12 3.4 3.4l.1 7.2L15 12 3.5 13.4z"/></svg>
+    </button>
+    <button type="button" id="btn-stop" aria-label="Arrêter">
+      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+    </button>
+  </form>
+
+  <div id="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div id="settings">
+      <h2 id="settings-title">Paramètres</h2>
+      <div class="field">
+        <label for="set-url">Adresse d’Ollama</label>
+        <input type="text" id="set-url" placeholder="(même origine — recommandé)" spellcheck="false">
+        <p class="hint">Laisse vide pour passer par le serveur local (pas de CORS). Sinon, ex. http://localhost:11434</p>
+      </div>
+      <div class="field">
+        <label for="set-system">Invite système</label>
+        <textarea id="set-system" placeholder="Instructions données au modèle au début de chaque conversation"></textarea>
+      </div>
+      <div class="field">
+        <label for="set-temp">Température</label>
+        <div class="temp-row">
+          <input type="range" id="set-temp" min="0" max="2" step="0.1" value="0.7">
+          <span id="temp-val">0.7</span>
+        </div>
+        <p class="hint">0 = réponses plus stables, 2 = plus créatives.</p>
+      </div>
+      <div class="settings-actions">
+        <button type="button" class="btn-ghost" id="btn-settings-cancel">Annuler</button>
+        <button type="button" class="btn-primary" id="btn-settings-save">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
